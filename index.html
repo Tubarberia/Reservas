@@ -1,0 +1,28 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reservá tu turno</title>
+<style>body{margin:0;background:#14120f;color:#f4f0e8;font:16px system-ui,sans-serif}main{max-width:480px;margin:auto;padding:20px}input,select,button{font:inherit;width:100%;box-sizing:border-box;border-radius:10px;border:1px solid #4a4439;padding:12px;margin-top:6px;background:#201d18;color:inherit}label{display:block;margin-top:14px}#slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}.sel,#go{background:#ffb81c;color:#17110a;font-weight:700}#go{margin-top:20px}#msg{color:#ffb81c}small{color:#bbb3a6}</style>
+<main><h1 id="name">Reservá tu turno</h1><small id="addr"></small><p id="msg">Cargando…</p>
+<div id="form" hidden><label>Día<input id="day" type="date"></label><label>Barbero<select id="barber"></select></label><label>Servicio<select id="service"></select></label>
+<label>Horario</label><div id="slots"></div><label>Tu nombre<input id="who" maxlength="80" autocomplete="name"></label><label>Tu WhatsApp<input id="tel" type="tel" maxlength="30" autocomplete="tel"></label><button id="go">Reservar</button></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://pckneahfxtqjhxnqwqov.supabase.co','sb_publishable_geDziYvUn0a8p1iJfliCiA_q0bQ0_26');
+const $=id=>document.getElementById(id),msg=t=>$('msg').textContent=t||'';
+const slug=location.hash.slice(1);let shop,pick=null,turn=0;
+const ar=()=>new Date().toLocaleString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'});
+async function slots(){const n=++turn,day=$('day').value,box=$('slots');box.textContent='';pick=null;if(!day)return;
+if(shop.close_sundays&&new Date(day+'T12:00').getDay()===0){box.textContent='Domingo cerrado';return}
+const r=await sb.rpc('busy_slots',{p_slug:slug,p_day:day});if(n!==turn)return;if(r.error)return msg('No se pudieron cargar los horarios.');
+const now=ar(),free=shop.slots.filter(s=>!r.data.includes(s)&&day+' '+s>now.slice(0,16));
+if(!free.length){box.textContent='Sin turnos';return}
+for(const s of free){const b=document.createElement('button');b.type='button';b.textContent=s;b.onclick=()=>{pick=s;[...box.children].forEach(x=>x.className='');b.className='sel'};box.append(b)}}
+async function init(){const r=slug?await sb.rpc('public_shop',{p_slug:slug}):{};if(!r.data)return msg('Este link no está disponible. Consultá con tu barbería.');
+shop=r.data;$('name').textContent=shop.name;$('addr').textContent=shop.address;
+shop.barbers.forEach(b=>$('barber').add(new Option(b.name,b.id)));shop.services.forEach(s=>$('service').add(new Option(s.name||s)));
+const t=ar().slice(0,10),d=new Date(t+'T12:00Z');d.setUTCDate(d.getUTCDate()+60);$('day').min=$('day').value=t;$('day').max=d.toISOString().slice(0,10);
+$('day').onchange=slots;$('form').hidden=false;msg();slots()}
+$('go').onclick=async()=>{if(!pick)return msg('Elegí un horario.');$('go').disabled=true;msg('Reservando…');
+const r=await sb.rpc('book_slot',{p_slug:slug,p_day:$('day').value,p_slot:pick,p_barber:$('barber').value,p_name:$('who').value,p_phone:$('tel').value,p_service:$('service').value});
+$('go').disabled=false;if(r.error){msg(r.error.code==='P0001'?r.error.message:'No se pudo reservar. Probá de nuevo.');return slots()}
+msg('✅ Turno reservado: '+$('day').value.split('-').reverse().join('/')+' a las '+pick);$('form').hidden=true};
+addEventListener('hashchange',()=>location.reload());init();
+</script></html>
